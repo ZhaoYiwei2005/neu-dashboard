@@ -1,0 +1,1227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>neu // Hyperliquid Neutral PnL Dashboard</title>
+<style>
+  :root {
+    --bg: #080c11;
+    --bg-card: #0f151d;
+    --bg-elev: #151e29;
+    --border: #1e2a38;
+    --text: #e6edf3;
+    --muted: #8b99aa;
+    --green: #22c55e;
+    --green-soft: rgba(34, 197, 94, 0.16);
+    --red: #f43f5e;
+    --red-soft: rgba(244, 63, 94, 0.16);
+    --cyan: #38bdf8;
+    --violet: #a78bfa;
+    --amber: #f59e0b;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    line-height: 1.45;
+    min-height: 100vh;
+    padding: 20px 24px 40px;
+  }
+  .container { max-width: 1380px; margin: 0 auto; }
+
+  /* Header */
+  .header {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 14px; margin-bottom: 20px; padding-bottom: 16px; border-bottom: 1px solid var(--border);
+  }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .logo {
+    width: 34px; height: 34px; border-radius: 9px;
+    background: linear-gradient(135deg, #0ea5e9, #22c55e);
+    display: grid; place-items: center; font-weight: 800; font-family: var(--mono);
+    color: #061016; font-size: 15px; letter-spacing: -0.5px;
+  }
+  .brand h1 { font-size: 18px; font-weight: 700; letter-spacing: -0.3px; }
+  .brand .sub { font-size: 12px; color: var(--muted); font-family: var(--mono); }
+
+  .controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 6px 11px; border-radius: 999px; font-size: 12px; font-family: var(--mono);
+    background: var(--bg-card); border: 1px solid var(--border); color: var(--muted);
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .dot.live { background: var(--green); box-shadow: 0 0 0 4px var(--green-soft); animation: pulse 2s infinite; }
+  .dot.delayed { background: var(--amber); }
+  .dot.stale, .dot.halted { background: var(--red); }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+
+  .btn {
+    cursor: pointer; border: 1px solid var(--border); background: var(--bg-elev); color: var(--text);
+    padding: 7px 13px; border-radius: 8px; font-size: 12px; font-weight: 600;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .btn:hover { background: #1c2837; border-color: #2f4259; }
+  .btn.primary { background: rgba(56, 189, 248, 0.14); border-color: rgba(56, 189, 248, 0.45); color: #7dd3fc; }
+  .btn.primary:hover { background: rgba(56, 189, 248, 0.24); }
+  .btn:disabled { opacity: 0.55; cursor: wait; }
+
+  /* KPI Grid */
+  .kpi-grid {
+    display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px;
+  }
+  @media (max-width: 1100px) { .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 640px) { .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .card {
+    background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; padding: 15px 16px;
+  }
+  .kpi-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--muted); margin-bottom: 6px; }
+  .kpi-val { font-size: 21px; font-weight: 700; font-family: var(--mono); letter-spacing: -0.5px; }
+  .kpi-sub { font-size: 12px; color: var(--muted); font-family: var(--mono); margin-top: 4px; }
+  .pos { color: var(--green); }
+  .neg { color: var(--red); }
+
+  /* Charts */
+  .chart-card { margin-bottom: 16px; }
+  .card-head {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 10px; margin-bottom: 12px;
+  }
+  .card-title { font-size: 14px; font-weight: 600; }
+  .tabs { display: inline-flex; background: var(--bg); padding: 3px; border-radius: 8px; border: 1px solid var(--border); gap: 2px; }
+  .tab {
+    border: none; background: transparent; color: var(--muted); font-size: 12px; font-weight: 600;
+    padding: 5px 11px; border-radius: 6px; cursor: pointer;
+  }
+  .tab.active { background: var(--bg-elev); color: var(--text); }
+
+  .canvas-wrap { position: relative; width: 100%; height: 310px; }
+  .canvas-wrap.small { height: 230px; }
+  canvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
+  .tooltip {
+    position: absolute; pointer-events: none; display: none; z-index: 10;
+    background: rgba(12, 18, 26, 0.96); border: 1px solid #2b3c52; border-radius: 8px;
+    padding: 9px 11px; font-size: 11.5px; font-family: var(--mono); min-width: 195px;
+    box-shadow: 0 10px 28px rgba(0,0,0,0.45);
+  }
+  .tooltip .t-time { color: var(--muted); margin-bottom: 5px; font-size: 11px; }
+  .tooltip .t-row { display: flex; justify-content: space-between; gap: 14px; margin: 2px 0; }
+
+  /* Two-column Attribution & Tables */
+  .two-col { display: grid; grid-template-columns: 2.1fr 1fr; gap: 16px; margin-bottom: 16px; }
+  @media (max-width: 960px) { .two-col { grid-template-columns: 1fr; } }
+
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .swatch { width: 10px; height: 3px; border-radius: 2px; }
+
+  .attrib-list { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
+  .attrib-row {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 8px 10px; border-radius: 8px; background: var(--bg); border: 1px solid #16202c;
+    font-size: 13px;
+  }
+  .attrib-row.total { background: var(--bg-elev); border-color: #29384b; font-weight: 700; }
+  .attrib-row .val { font-family: var(--mono); font-weight: 600; }
+
+  /* Tables */
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-family: var(--mono); }
+  th {
+    text-align: left; color: var(--muted); font-weight: 600; font-size: 11px; text-transform: uppercase;
+    padding: 9px 10px; border-bottom: 1px solid var(--border); white-space: nowrap;
+  }
+  td { padding: 10px; border-bottom: 1px solid #141d27; white-space: nowrap; }
+  th.num, td.num { text-align: right; }
+  .badge {
+    display: inline-block; padding: 2px 7px; border-radius: 5px; font-size: 11px; font-weight: 700;
+  }
+  .badge.open { background: var(--green-soft); color: var(--green); }
+  .badge.close { background: var(--red-soft); color: var(--red); }
+  .badge.other { background: rgba(56, 189, 248, 0.14); color: var(--cyan); }
+
+  .empty { text-align: center; color: var(--muted); padding: 34px 16px; font-size: 13px; }
+  .empty code {
+    display: inline-block; margin-top: 8px; padding: 6px 10px; border-radius: 6px;
+    background: var(--bg); border: 1px solid var(--border); color: var(--cyan); font-family: var(--mono);
+  }
+
+  /* Parallel A/B Comparison */
+  .ab-card { margin-bottom: 18px; border-color: #263649; }
+  .ab-head {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 10px; margin-bottom: 12px;
+  }
+  .ab-delta {
+    display: inline-flex; align-items: center; gap: 8px; padding: 5px 11px;
+    border-radius: 999px; font-size: 12px; font-family: var(--mono); font-weight: 600;
+    background: var(--bg); border: 1px solid var(--border);
+  }
+  .swatch-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 7px; vertical-align: middle; }
+  .ab-sub-bar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 10px; margin-bottom: 12px; padding: 8px 12px; border-radius: 8px;
+    background: var(--bg-card); border: 1px solid var(--border); font-size: 12px; color: var(--muted);
+  }
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <div class="brand">
+      <div class="logo">NEU</div>
+      <div>
+        <h1>Hyperliquid Delta-Neutral Dashboard</h1>
+        <div class="sub" id="subtitle">Loading SQLite state...</div>
+      </div>
+    </div>
+    <div class="controls">
+      <div class="pill" id="hb-pill"><span class="dot" id="hb-dot"></span><span id="hb-text">Connecting...</span></div>
+      <div class="pill" id="ks-pill"><span class="dot live" id="ks-dot"></span><span id="ks-text">Kill-Switch: ARMED</span></div>
+      <button class="btn primary" id="refresh-live-btn" onclick="triggerLiveRefresh()">Refresh Live Mark</button>
+      <button class="btn" id="auto-btn" title="Re-reads SQLite every 15s; new market snapshots are sampled by hip3-run every 15m (or on Refresh Live Mark)" onclick="toggleAuto()">UI Poll: 15s</button>
+    </div>
+  </div>
+
+  <div id="uninit-box" class="card empty" style="display:none; margin-bottom:18px;">
+    No HIP-3 forward test initialized in SQLite yet.<br />
+    <code>PYTHONPATH=src python3 -m neu hip3-run --paper --once</code>
+  </div>
+
+  <div id="main-content" style="display:none;">
+    <div id="ab-section" class="card ab-card" style="display:none;">
+      <div class="ab-head">
+        <div>
+          <div class="card-title">Parallel A/B Forward Test — Baseline vs. Live L2 Basis Take-Profit</div>
+          <div class="sub" id="ab-subtitle" style="font-size:11.5px; color:var(--muted); margin-top:2px;"></div>
+        </div>
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <div class="ab-delta" id="ab-delta-pill">Delta: $0.00</div>
+          <div class="tabs" id="view-tabs">
+            <button class="tab active" data-view="compare" onclick="setActiveView('compare')">Compare A/B</button>
+            <button class="tab" data-view="baseline" onclick="setActiveView('baseline')">Baseline Only</button>
+            <button class="tab" data-view="basis_tp" onclick="setActiveView('basis_tp')">Basis TP Only</button>
+          </div>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Strategy</th>
+              <th class="num">A/B Carry PnL</th>
+              <th class="num">A/B MTM PnL</th>
+              <th class="num">Total Carry</th>
+              <th class="num">Funding</th>
+              <th class="num">Realized Basis</th>
+              <th class="num">Fees</th>
+              <th class="num">Leverage</th>
+              <th class="num">Pairs / Orders</th>
+            </tr>
+          </thead>
+          <tbody id="ab-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="kpi-grid" id="kpi-grid">
+      <div class="card">
+        <div class="kpi-label">Current Equity</div>
+        <div class="kpi-val" id="k-equity">$0.00</div>
+        <div class="kpi-sub" id="k-init">Start $0.00</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Realized Carry (No Noise)</div>
+        <div class="kpi-val" id="k-pnl">$0.00</div>
+        <div class="kpi-sub" id="k-ret">MTM $0.00 (0.000%)</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Annualized APR</div>
+        <div class="kpi-val" id="k-apr">n/a</div>
+        <div class="kpi-sub" id="k-elapsed">0.0h elapsed</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Max Drawdown</div>
+        <div class="kpi-val" id="k-dd">0.00%</div>
+        <div class="kpi-sub" id="k-pts">0 snapshots</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Gross Leverage</div>
+        <div class="kpi-val" id="k-lev">0.00x</div>
+        <div class="kpi-sub" id="k-ntl">$0 notional</div>
+      </div>
+      <div class="card">
+        <div class="kpi-label">Open HIP-3 Pairs</div>
+        <div class="kpi-val" id="k-pos">0</div>
+        <div class="kpi-sub" id="k-updated">UTC</div>
+      </div>
+    </div>
+
+    <div class="card chart-card">
+      <div class="card-head">
+        <div>
+          <div class="card-title" id="main-chart-title">Forward-Test Performance Curve</div>
+          <div class="sub" id="chart-sub" style="font-size:11.5px; color:var(--muted); margin-top:2px;">
+            Realized Cash Carry = Settled Funding + USDC Lending + Realized Basis − Fees (excludes unrealized MTM noise)
+          </div>
+        </div>
+        <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+          <div class="legend" id="ab-chart-legend" style="display:none;">
+            <span><i class="swatch" style="background:var(--green)"></i>Baseline (Pure Carry)</span>
+            <span><i class="swatch" style="background:var(--amber)"></i>Carry + L2 Basis TP</span>
+          </div>
+          <div class="tabs" id="ab-range-tabs" style="display:none;">
+            <button class="tab active" data-range="full" onclick="setCompareRange('full')">Full History</button>
+            <button class="tab" data-range="overlap" onclick="setCompareRange('overlap')">A/B Overlap</button>
+          </div>
+          <div class="tabs">
+            <button class="tab active" data-mode="carry" onclick="setChartMode('carry')">Carry PnL ($)</button>
+            <button class="tab" data-mode="equity" onclick="setChartMode('equity')">Equity ($)</button>
+            <button class="tab" data-mode="pnl" onclick="setChartMode('pnl')">MTM PnL ($)</button>
+            <button class="tab" data-mode="ret" onclick="setChartMode('ret')">Return (%)</button>
+            <button class="tab" data-mode="dd" onclick="setChartMode('dd')">Drawdown (%)</button>
+          </div>
+        </div>
+      </div>
+      <div class="canvas-wrap">
+        <canvas id="main-chart"></canvas>
+        <div class="tooltip" id="main-tip"></div>
+      </div>
+    </div>
+
+    <div id="detail-inspect-bar" class="ab-sub-bar" style="display:none;">
+      <span id="detail-inspect-label">Detailed Attribution, Positions &amp; Execution Log below:</span>
+      <div class="tabs">
+        <button class="tab active" data-detail="baseline" onclick="setDetailStrategy('baseline')">Inspect Baseline</button>
+        <button class="tab" data-detail="basis_tp" onclick="setDetailStrategy('basis_tp')">Inspect Basis TP</button>
+      </div>
+    </div>
+
+    <div class="two-col">
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title">Cumulative PnL Attribution Curve ($)</div>
+          <div class="legend">
+            <span><i class="swatch" style="background:var(--green)"></i>Funding</span>
+            <span><i class="swatch" style="background:var(--cyan)"></i>USDC Lending</span>
+            <span><i class="swatch" style="background:var(--violet)"></i>Basis MTM</span>
+            <span><i class="swatch" style="background:var(--red)"></i>Fees</span>
+          </div>
+        </div>
+        <div class="canvas-wrap small">
+          <canvas id="attrib-chart"></canvas>
+          <div class="tooltip" id="attrib-tip"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><div class="card-title">PnL Attribution Breakdown</div></div>
+        <div class="attrib-list" id="attrib-list"></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px;">
+      <div class="card-head">
+        <div class="card-title">Open HIP-3 Perp-Perp Positions</div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Base</th><th>Long Leg</th><th>Short Leg</th>
+              <th class="num">Qty</th><th class="num">Notional</th><th class="num">Held (h)</th>
+              <th class="num">Funding</th><th class="num">Basis MTM</th><th class="num">Fees</th>
+            </tr>
+          </thead>
+          <tbody id="pos-body"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <div class="card-title">Execution Audit Log</div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Timestamp (UTC)</th><th>Pair</th><th>Action</th>
+              <th class="num">Qty</th><th class="num">Long Avg</th><th class="num">Short Avg</th>
+              <th class="num">Basis (bps)</th><th class="num">Clips</th><th class="num">Fees ($)</th>
+            </tr>
+          </thead>
+          <tbody id="exec-body"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>window.NEU_DASHBOARD_CONFIG = {"dataUrl": "https://raw.githubusercontent.com/ZhaoYiwei2005/neu-dashboard/data/state.json", "freshUrl": "https://api.github.com/repos/ZhaoYiwei2005/neu-dashboard/contents/state.json?ref=data", "pollMs": 60000};</script>
+<script>
+const STATIC_CFG = window.NEU_DASHBOARD_CONFIG || null;
+const IS_STATIC = Boolean(STATIC_CFG && STATIC_CFG.dataUrl);
+const POLL_MS = IS_STATIC ? Number(STATIC_CFG.pollMs || 60000) : 15000;
+let stateData = null;
+let chartMode = 'carry';
+let activeView = 'auto';      // 'auto' | 'compare' | 'baseline' | 'basis_tp'
+let compareRange = 'full';    // 'full' | 'overlap'
+let detailStrategy = 'baseline';
+let autoRefresh = true;
+let autoTimer = null;
+
+if (IS_STATIC) {
+  const refBtn = document.getElementById('refresh-live-btn');
+  if (refBtn) refBtn.textContent = 'Reload Snapshot';
+  const autoBtn = document.getElementById('auto-btn');
+  if (autoBtn) {
+    const pollSec = Math.round(POLL_MS / 1000);
+    autoBtn.textContent = `UI Poll: ${pollSec}s`;
+    autoBtn.title = `Re-fetches latest published snapshot every ${pollSec}s (server publishes every 5m)`;
+  }
+}
+
+const fmtUsd = (v, signed = false) => {
+  const n = Number(v || 0);
+  const abs = Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (signed) return (n >= 0 ? '+$' : '-$') + abs;
+  return (n < 0 ? '-$' : '$') + abs;
+};
+const fmtPct = (v, dec = 2, signed = true) => {
+  const n = Number(v || 0);
+  return (signed && n >= 0 ? '+' : '') + n.toFixed(dec) + '%';
+};
+const fmtTsShort = (iso) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return d.toISOString().slice(5, 16).replace('T', ' ');
+};
+const signClass = (v) => (Number(v) > 0 ? 'pos' : Number(v) < 0 ? 'neg' : '');
+
+function hasComparison() {
+  return Boolean(stateData && stateData.comparison && stateData.strategies && stateData.strategies.basis_tp);
+}
+
+function effectiveView() {
+  if (!hasComparison()) return 'baseline';
+  return activeView === 'auto' ? 'compare' : activeView;
+}
+
+function getDetailPayload() {
+  if (!stateData) return null;
+  const view = effectiveView();
+  const key = view === 'compare' ? detailStrategy : view;
+  if (stateData.strategies && stateData.strategies[key]) return stateData.strategies[key];
+  return stateData;
+}
+
+function setActiveView(view) {
+  activeView = view;
+  if (view === 'baseline' || view === 'basis_tp') detailStrategy = view;
+  render();
+}
+
+function setDetailStrategy(key) {
+  detailStrategy = key;
+  render();
+}
+
+function setCompareRange(range) {
+  compareRange = range;
+  document.querySelectorAll('#ab-range-tabs .tab').forEach(b => b.classList.toggle('active', b.dataset.range === range));
+  updateChartSubtitle();
+  if (stateData && stateData.initialized) drawMainChart();
+}
+
+function updateChartSubtitle() {
+  const sub = document.getElementById('chart-sub');
+  const titleEl = document.getElementById('main-chart-title');
+  const isCmp = effectiveView() === 'compare';
+  const useOverlap = isCmp && compareRange === 'overlap' && chartMode !== 'equity' && chartMode !== 'dd';
+  if (titleEl) {
+    titleEl.textContent = isCmp
+      ? (useOverlap
+          ? 'Parallel A/B Performance Curve (Re-Zeroed to Overlap Start)'
+          : 'Parallel A/B Performance Curve (Full History)')
+      : `Forward-Test Performance Curve — ${(getDetailPayload()?.strategy_label || 'Baseline')}`;
+  }
+  const descSingle = {
+    carry: 'Realized Cash Carry = Settled Funding + USDC Lending + Realized Basis − Fees (excludes unrealized basis noise)',
+    equity: 'Total MTM Equity (solid) with Realized Cash Equity (cyan dashed overlay)',
+    pnl: 'Total MTM PnL (solid) with Realized Carry PnL (cyan dashed overlay)',
+    ret: 'Total MTM Return % (solid) with Realized Carry Return % (cyan dashed overlay)',
+    dd: 'Underwater Mark-to-Market Drawdown (%) from peak equity',
+  };
+  const descCompareFull = {
+    carry: 'Full Realized Carry PnL ($) on shared UTC timeline (Green = Baseline full history, Amber = L2 Basis TP since start)',
+    equity: 'Full MTM Equity ($) for both strategies on shared UTC timeline (Green = Baseline, Amber = L2 Basis TP)',
+    pnl: 'Full MTM Net PnL ($) for both strategies on shared UTC timeline (Green = Baseline, Amber = L2 Basis TP)',
+    ret: 'Full Realized Carry Return % for both strategies (Green = Baseline, Amber = L2 Basis TP)',
+    dd: 'Underwater Mark-to-Market Drawdown (%) for both strategies (Green = Baseline, Amber = L2 Basis TP)',
+  };
+  const descCompareOverlap = {
+    carry: 'Head-to-head Realized Carry PnL re-zeroed to $0.00 at A/B overlap start (Green = Baseline, Amber = L2 Basis TP)',
+    equity: 'Full MTM Equity ($) for both strategies on shared UTC timeline (Green = Baseline, Amber = L2 Basis TP)',
+    pnl: 'Head-to-head MTM Net PnL re-zeroed to $0.00 at A/B overlap start (Green = Baseline, Amber = L2 Basis TP)',
+    ret: 'Head-to-head Realized Carry Return % since A/B overlap start (Green = Baseline, Amber = L2 Basis TP)',
+    dd: 'Underwater Mark-to-Market Drawdown (%) for both strategies (Green = Baseline, Amber = L2 Basis TP)',
+  };
+  if (sub) sub.textContent = (isCmp ? (useOverlap ? descCompareOverlap : descCompareFull) : descSingle)[chartMode] || '';
+}
+
+function setChartMode(mode) {
+  chartMode = mode;
+  document.querySelectorAll('.tab[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+  updateChartSubtitle();
+  if (stateData && stateData.initialized) drawMainChart();
+}
+
+function toggleAuto() {
+  autoRefresh = !autoRefresh;
+  const pollSec = Math.round(POLL_MS / 1000);
+  document.getElementById('auto-btn').textContent = autoRefresh ? `UI Poll: ${pollSec}s` : 'UI Poll: OFF';
+  if (autoTimer) clearInterval(autoTimer);
+  if (autoRefresh) autoTimer = setInterval(() => fetchState(false), POLL_MS);
+}
+
+async function fetchState(forceFresh = false) {
+  try {
+    let res = null;
+    if (IS_STATIC) {
+      if (forceFresh && STATIC_CFG.freshUrl) {
+        try {
+          const freshRes = await fetch(STATIC_CFG.freshUrl, {
+            headers: { Accept: 'application/vnd.github.raw+json' },
+            cache: 'no-store',
+          });
+          if (freshRes.ok) res = freshRes;
+        } catch (_) {
+          // Fall back to CDN raw URL if API is rate-limited or unreachable
+        }
+      }
+      if (!res) {
+        const sep = STATIC_CFG.dataUrl.includes('?') ? '&' : '?';
+        res = await fetch(`${STATIC_CFG.dataUrl}${sep}t=${Date.now()}`, { cache: 'no-store' });
+      }
+    } else {
+      res = await fetch('/api/state', { cache: 'no-store' });
+    }
+    if (!res || !res.ok) return;
+    stateData = await res.json();
+    render();
+  } catch (e) {
+    console.error('Failed to fetch dashboard state:', e);
+  }
+}
+
+async function triggerLiveRefresh() {
+  const btn = document.getElementById('refresh-live-btn');
+  btn.disabled = true;
+  btn.textContent = IS_STATIC ? 'Reloading...' : 'Refreshing...';
+  try {
+    if (IS_STATIC) {
+      await fetchState(true);
+    } else {
+      const res = await fetch('/api/refresh', { method: 'POST' });
+      const data = await res.json();
+      if (res.ok) {
+        stateData = data;
+        render();
+      } else {
+        alert('Refresh failed: ' + (data.error || res.statusText));
+      }
+    }
+  } catch (e) {
+    alert('Refresh failed: ' + e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = IS_STATIC ? 'Reload Snapshot' : 'Refresh Live Mark';
+  }
+}
+
+function render() {
+  if (!stateData) return;
+  const cmpMode = hasComparison();
+  const view = effectiveView();
+  const detail = getDetailPayload() || stateData;
+
+  document.getElementById('subtitle').textContent = cmpMode
+    ? `${stateData.network.toUpperCase()} · ${stateData.mode.toUpperCase()} · A/B Parallel (${stateData.db_path} vs ${stateData.strategies.basis_tp.db_path})`
+    : `${stateData.network.toUpperCase()} · ${stateData.mode.toUpperCase()} · ${stateData.db_path}`;
+
+  // Heartbeat (in static Pages mode, compute live age client-side so server outages show STALE)
+  const hb = detail.heartbeat || stateData.heartbeat || {};
+  let hbAge = hb.age_minutes;
+  let hbStatus = hb.status || 'idle';
+  if (IS_STATIC && hb.last_snapshot_utc) {
+    const snapMs = Date.parse(hb.last_snapshot_utc);
+    if (!Number.isNaN(snapMs)) {
+      hbAge = Math.round(Math.max(0, (Date.now() - snapMs) / 60000) * 10) / 10;
+      hbStatus = hbAge <= 20.0 ? 'live' : hbAge <= 90.0 ? 'delayed' : 'stale';
+    }
+  }
+  const hbDot = document.getElementById('hb-dot');
+  hbDot.className = 'dot ' + (hbStatus || '');
+  document.getElementById('hb-text').textContent =
+    hbAge == null ? 'No ticks yet' : `${(hbStatus || 'idle').toUpperCase()} · ${hbAge}m ago`;
+
+  // Kill-switch
+  const ksDot = document.getElementById('ks-dot');
+  ksDot.className = 'dot ' + (stateData.kill_switch_tripped ? 'halted' : 'live');
+  document.getElementById('ks-text').textContent =
+    stateData.kill_switch_tripped ? 'Kill-Switch: HALTED' : 'Kill-Switch: ARMED';
+
+  if (!stateData.initialized) {
+    document.getElementById('uninit-box').style.display = 'block';
+    document.getElementById('main-content').style.display = 'none';
+    return;
+  }
+
+  document.getElementById('uninit-box').style.display = 'none';
+  document.getElementById('main-content').style.display = 'block';
+
+  // Parallel A/B section
+  const abSec = document.getElementById('ab-section');
+  const abLegend = document.getElementById('ab-chart-legend');
+  const abRangeTabs = document.getElementById('ab-range-tabs');
+  const detailBar = document.getElementById('detail-inspect-bar');
+  if (cmpMode) {
+    const cmp = stateData.comparison;
+    abSec.style.display = 'block';
+    abLegend.style.display = view === 'compare' ? 'flex' : 'none';
+    abRangeTabs.style.display = view === 'compare' ? 'inline-flex' : 'none';
+    detailBar.style.display = view === 'compare' ? 'flex' : 'none';
+
+    document.querySelectorAll('#view-tabs .tab').forEach(b => b.classList.toggle('active', b.dataset.view === view));
+    document.querySelectorAll('#ab-range-tabs .tab').forEach(b => b.classList.toggle('active', b.dataset.range === compareRange));
+    document.querySelectorAll('#detail-inspect-bar .tab').forEach(
+      b => b.classList.toggle('active', b.dataset.detail === detailStrategy)
+    );
+    document.getElementById('detail-inspect-label').textContent =
+      `Detailed Attribution, Positions & Executions below: ${detail.strategy_label || detailStrategy}`;
+
+    document.getElementById('ab-subtitle').textContent =
+      `Head-to-head overlap since ${fmtTsShort(cmp.overlap_start_utc)} UTC (${cmp.overlap_hours.toFixed(1)}h elapsed) · L2 Basis TP hurdle ≥ +${Number(cmp.basis_tp_min_net_bps).toFixed(0)}bp net`;
+
+    const dCarry = cmp.delta_overlap_carry_usd;
+    const dMtm = cmp.delta_overlap_mtm_usd;
+    const deltaEl = document.getElementById('ab-delta-pill');
+    deltaEl.innerHTML =
+      `TP − Base: <span class="${signClass(dCarry)}">${fmtUsd(dCarry, true)} Carry</span> · ` +
+      `<span class="${signClass(dMtm)}">${fmtUsd(dMtm, true)} MTM</span>`;
+
+    const bRow = cmp.head_to_head.baseline;
+    const tRow = cmp.head_to_head.basis_tp;
+    const mkRow = (row, color) => `
+      <tr>
+        <td><span class="swatch-dot" style="background:${color}"></span><b>${row.label}</b></td>
+        <td class="num ${signClass(row.overlap_carry_pnl_usd)}"><b>${fmtUsd(row.overlap_carry_pnl_usd, true)}</b></td>
+        <td class="num ${signClass(row.overlap_mtm_pnl_usd)}">${fmtUsd(row.overlap_mtm_pnl_usd, true)}</td>
+        <td class="num ${signClass(row.total_carry_pnl_usd)}">${fmtUsd(row.total_carry_pnl_usd, true)}</td>
+        <td class="num ${signClass(row.funding_usd)}">${fmtUsd(row.funding_usd, true)}</td>
+        <td class="num ${signClass(row.realized_basis_usd)}">${fmtUsd(row.realized_basis_usd, true)}</td>
+        <td class="num neg">${fmtUsd(row.fees_usd, true)}</td>
+        <td class="num">${Number(row.gross_leverage).toFixed(2)}x</td>
+        <td class="num">${row.num_positions}p / ${row.num_executions}</td>
+      </tr>`;
+    document.getElementById('ab-body').innerHTML =
+      mkRow(bRow, 'var(--green)') + mkRow(tRow, 'var(--amber)');
+  } else {
+    abSec.style.display = 'none';
+    abLegend.style.display = 'none';
+    abRangeTabs.style.display = 'none';
+    detailBar.style.display = 'none';
+  }
+
+  // KPI cards (show KPI grid in single-strategy view or for inspected detail strategy)
+  const s = detail.summary;
+  document.getElementById('k-equity').textContent = fmtUsd(s.cash_equity_usd);
+  document.getElementById('k-init').textContent = `MTM ${fmtUsd(s.current_equity_usd)} · Start ${fmtUsd(s.initial_equity_usd)}`;
+
+  const pnlEl = document.getElementById('k-pnl');
+  pnlEl.textContent = fmtUsd(s.carry_pnl_usd, true);
+  pnlEl.className = 'kpi-val ' + signClass(s.carry_pnl_usd);
+  document.getElementById('k-ret').textContent = `${fmtPct(s.carry_return_pct, 3)} · MTM ${fmtUsd(s.net_pnl_usd, true)}`;
+
+  const aprEl = document.getElementById('k-apr');
+  if (s.annualized_apr_pct === null) {
+    aprEl.textContent = 'n/a (<24h)';
+    aprEl.className = 'kpi-val';
+  } else {
+    aprEl.textContent = fmtPct(s.annualized_apr_pct, 2);
+    aprEl.className = 'kpi-val ' + signClass(s.annualized_apr_pct);
+  }
+  document.getElementById('k-elapsed').textContent = `${s.elapsed_hours.toFixed(1)}h elapsed`;
+
+  const ddEl = document.getElementById('k-dd');
+  ddEl.textContent = `-${Math.abs(s.max_drawdown_pct).toFixed(2)}%`;
+  ddEl.className = 'kpi-val ' + (s.max_drawdown_pct > 2 ? 'neg' : '');
+  document.getElementById('k-pts').textContent = `${s.num_snapshots} snapshots`;
+
+  document.getElementById('k-lev').textContent = `${s.gross_leverage.toFixed(2)}x`;
+  document.getElementById('k-ntl').textContent = `${fmtUsd(s.gross_notional_usd)} notional`;
+  document.getElementById('k-pos').textContent = String(s.num_positions);
+  document.getElementById('k-updated').textContent = `Last: ${fmtTsShort(s.updated_at)} UTC`;
+
+  // Attribution breakdown
+  const a = s.attribution;
+  const rows = [
+    ['Settled Cross-DEX Funding', a.funding_usd],
+    ['USDC Collateral Lending', a.lending_usd],
+    ['Realized Basis PnL', a.realized_basis_usd],
+    ['Unrealized Basis MTM', a.unrealized_basis_usd],
+    ['HIP-3 Execution Fees', a.fees_usd],
+  ];
+  document.getElementById('attrib-list').innerHTML = rows.map(([lbl, val]) => `
+    <div class="attrib-row">
+      <span>${lbl}</span>
+      <span class="val ${signClass(val)}">${fmtUsd(val, true)}</span>
+    </div>`).join('') + `
+    <div class="attrib-row total">
+      <span>Total Net PnL</span>
+      <span class="val ${signClass(s.net_pnl_usd)}">${fmtUsd(s.net_pnl_usd, true)}</span>
+    </div>`;
+
+  // Open positions
+  const posBody = document.getElementById('pos-body');
+  if (!detail.positions.length) {
+    posBody.innerHTML = '<tr><td colspan="9" class="empty">No open positions (100% parked in USDC collateral lending)</td></tr>';
+  } else {
+    posBody.innerHTML = detail.positions.map(p => `
+      <tr>
+        <td><b>${p.base_symbol}</b></td>
+        <td class="pos">${p.long_symbol}</td>
+        <td class="neg">${p.short_symbol}</td>
+        <td class="num">${Number(p.qty).toFixed(4)}</td>
+        <td class="num">${fmtUsd(p.notional_usd)}</td>
+        <td class="num">${Number(p.held_hours).toFixed(1)}h</td>
+        <td class="num ${signClass(p.accrued_funding_usd)}">${fmtUsd(p.accrued_funding_usd, true)}</td>
+        <td class="num ${signClass(p.unrealized_basis_usd)}">${fmtUsd(p.unrealized_basis_usd, true)}</td>
+        <td class="num neg">-${fmtUsd(Math.abs(p.fees_paid_usd))}</td>
+      </tr>`).join('');
+  }
+
+  // Executions
+  const execBody = document.getElementById('exec-body');
+  if (!detail.executions.length) {
+    execBody.innerHTML = '<tr><td colspan="9" class="empty">No executions recorded yet</td></tr>';
+  } else {
+    execBody.innerHTML = detail.executions.map(e => {
+      const act = String(e.action || '').toLowerCase();
+      const cls = act === 'open' ? 'open' : act === 'close' ? 'close' : 'other';
+      return `
+        <tr>
+          <td>${fmtTsShort(e.ts)}</td>
+          <td>${e.perp_coin}</td>
+          <td><span class="badge ${cls}">${act.toUpperCase()}</span></td>
+          <td class="num">${Number(e.spot_qty).toFixed(4)}</td>
+          <td class="num">${fmtUsd(e.spot_px)}</td>
+          <td class="num">${fmtUsd(e.perp_px)}</td>
+          <td class="num ${signClass(e.basis_bps)}">${Number(e.basis_bps) >= 0 ? '+' : ''}${Number(e.basis_bps).toFixed(2)}</td>
+          <td class="num">${e.clips}</td>
+          <td class="num neg">-${fmtUsd(Math.abs(e.fees_usd))}</td>
+        </tr>`;
+    }).join('');
+  }
+
+  updateChartSubtitle();
+  drawMainChart();
+  drawAttribChart();
+}
+
+function setupCanvas(canvas) {
+  const rect = canvas.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+  canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return { ctx, w: rect.width, h: rect.height };
+}
+
+function makeTimeScaleFromBounds(tMin, tMax, padL, plotW) {
+  const span = tMax - tMin;
+  const xOfTime = (ms) => (span <= 0 ? padL + plotW / 2 : padL + ((ms - tMin) / span) * plotW);
+  return { tMin, tMax, span, xOfTime };
+}
+
+function makeTimeScale(pts, padL, plotW) {
+  const times = pts.map(p => Date.parse(p.ts));
+  const base = makeTimeScaleFromBounds(times[0], times[times.length - 1], padL, plotW);
+  const xOf = (i) => base.xOfTime(times[i]);
+  return { times, ...base, xOf };
+}
+
+function nearestIdxByTime(pts, targetMs) {
+  let bestIdx = 0;
+  let bestDist = Infinity;
+  for (let i = 0; i < pts.length; i++) {
+    const d = Math.abs(Date.parse(pts[i].ts) - targetMs);
+    if (d < bestDist) { bestDist = d; bestIdx = i; }
+  }
+  return bestIdx;
+}
+
+function drawTimeAxis(ctx, scale, pad, plotW, plotH, h) {
+  const { tMin, tMax, span, xOfTime } = scale;
+  const minGapPx = 110;
+  const maxTicks = Math.max(2, Math.floor(plotW / minGapPx));
+
+  ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
+  if (span <= 0) {
+    ctx.fillStyle = '#7b8a9b';
+    ctx.textAlign = 'center';
+    ctx.fillText(fmtTsShort(new Date(tMin).toISOString()), xOfTime(tMin), h - 10);
+    return;
+  }
+
+  // Pick a clean calendar/clock tick step (minutes/hours/days) so ticks sit on even wall-clock boundaries
+  const candidatesMs = [
+    60_000, 2 * 60_000, 5 * 60_000, 10 * 60_000, 15 * 60_000, 30 * 60_000,
+    3600_000, 2 * 3600_000, 3 * 3600_000, 6 * 3600_000, 12 * 3600_000,
+    86400_000, 2 * 86400_000, 3 * 86400_000, 7 * 86400_000, 14 * 86400_000,
+  ];
+  const targetStep = span / Math.max(1, maxTicks - 1);
+  const stepMs = candidatesMs.find(s => s >= targetStep) || targetStep;
+
+  const tickTimes = [];
+  const firstClean = Math.ceil(tMin / stepMs) * stepMs;
+  for (let t = firstClean; t <= tMax; t += stepMs) {
+    tickTimes.push(t);
+  }
+  if (tickTimes.length < 2) {
+    tickTimes.length = 0;
+    for (let k = 0; k < Math.min(4, maxTicks); k++) {
+      tickTimes.push(tMin + (k / Math.max(1, Math.min(4, maxTicks) - 1)) * span);
+    }
+  }
+
+  let lastX = -Infinity;
+  const rightEdge = pad.l + plotW;
+  tickTimes.forEach((t) => {
+    const x = xOfTime(t);
+    if (x - lastX < minGapPx * 0.8) return;
+    ctx.strokeStyle = '#131c26';
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x, pad.t); ctx.lineTo(x, pad.t + plotH); ctx.stroke();
+
+    ctx.fillStyle = '#7b8a9b';
+    if (x - pad.l < 42) ctx.textAlign = 'left';
+    else if (rightEdge - x < 42) ctx.textAlign = 'right';
+    else ctx.textAlign = 'center';
+    ctx.fillText(fmtTsShort(new Date(t).toISOString()), x, h - 10);
+    lastX = x;
+  });
+}
+
+function getCompareSeriesPair() {
+  const cmp = stateData.comparison;
+  if (compareRange === 'full' || chartMode === 'equity' || chartMode === 'dd') {
+    return {
+      basePts: stateData.strategies.baseline.curve || [],
+      tpPts: stateData.strategies.basis_tp.curve || [],
+      aligned: false,
+    };
+  }
+  return {
+    basePts: cmp.aligned_curves.baseline || [],
+    tpPts: cmp.aligned_curves.basis_tp || [],
+    aligned: true,
+  };
+}
+
+function getCompareVal(p) {
+  if (chartMode === 'carry') return p.carry_pnl_usd;
+  if (chartMode === 'equity') return p.equity_usd;
+  if (chartMode === 'pnl') return p.net_pnl_usd;
+  if (chartMode === 'ret') return p.carry_return_pct;
+  return p.drawdown_pct;
+}
+
+function drawCompareMainChart(ctx, w, h, hoverTimeMs = null) {
+  const { basePts, tpPts } = getCompareSeriesPair();
+  if (!basePts.length && !tpPts.length) return;
+
+  const pad = { l: 74, r: 18, t: 16, b: 30 };
+  const plotW = w - pad.l - pad.r;
+  const plotH = h - pad.t - pad.b;
+
+  const allTimes = [...basePts.map(p => Date.parse(p.ts)), ...tpPts.map(p => Date.parse(p.ts))];
+  const scale = makeTimeScaleFromBounds(Math.min(...allTimes), Math.max(...allTimes), pad.l, plotW);
+
+  const baseline = chartMode === 'equity' ? stateData.strategies.baseline.summary.initial_equity_usd : 0;
+  const baseVals = basePts.map(getCompareVal);
+  const tpVals = tpPts.map(getCompareVal);
+
+  let minV = Math.min(...baseVals, ...tpVals, baseline);
+  let maxV = Math.max(...baseVals, ...tpVals, baseline);
+  if (Math.abs(maxV - minV) < 1e-6) { minV -= 1; maxV += 1; }
+  const margin = (maxV - minV) * 0.14;
+  minV -= margin; maxV += margin;
+
+  const yOf = (v) => pad.t + ((maxV - v) / (maxV - minV)) * plotH;
+  drawTimeAxis(ctx, scale, pad, plotW, plotH, h);
+
+  ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.strokeStyle = '#18222e';
+  ctx.lineWidth = 1;
+  const isMoney = (chartMode === 'equity' || chartMode === 'pnl' || chartMode === 'carry');
+  for (let i = 0; i <= 5; i++) {
+    const v = minV + (i / 5) * (maxV - minV);
+    const y = yOf(v);
+    ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
+    ctx.fillStyle = '#7b8a9b';
+    ctx.textAlign = 'right';
+    ctx.fillText(isMoney ? fmtUsd(v, chartMode !== 'equity') : fmtPct(v, 2), pad.l - 8, y + 4);
+  }
+
+  // Baseline dashed zero/initial line
+  const baseY = yOf(baseline);
+  ctx.save();
+  ctx.setLineDash([4, 4]);
+  ctx.strokeStyle = '#33465d';
+  ctx.beginPath(); ctx.moveTo(pad.l, baseY); ctx.lineTo(w - pad.r, baseY); ctx.stroke();
+  ctx.restore();
+
+  const strokeSeries = (pts, vals, color) => {
+    if (!pts.length) return;
+    ctx.beginPath();
+    pts.forEach((p, i) => {
+      const x = scale.xOfTime(Date.parse(p.ts));
+      const y = yOf(vals[i]);
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.3;
+    ctx.stroke();
+    if (pts.length <= 40) {
+      ctx.fillStyle = color;
+      pts.forEach((p, i) => {
+        ctx.beginPath();
+        ctx.arc(scale.xOfTime(Date.parse(p.ts)), yOf(vals[i]), 3, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    }
+  };
+
+  strokeSeries(basePts, baseVals, '#22c55e');
+  strokeSeries(tpPts, tpVals, '#f59e0b');
+
+  if (hoverTimeMs !== null) {
+    const hx = scale.xOfTime(hoverTimeMs);
+    ctx.save();
+    ctx.setLineDash([3, 3]);
+    ctx.strokeStyle = '#64748b';
+    ctx.beginPath(); ctx.moveTo(hx, pad.t); ctx.lineTo(hx, pad.t + plotH); ctx.stroke();
+    ctx.restore();
+    if (basePts.length) {
+      const bi = nearestIdxByTime(basePts, hoverTimeMs);
+      ctx.beginPath();
+      ctx.arc(scale.xOfTime(Date.parse(basePts[bi].ts)), yOf(baseVals[bi]), 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#0b0f14'; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = '#22c55e'; ctx.stroke();
+    }
+    if (tpPts.length && hoverTimeMs >= Date.parse(tpPts[0].ts) - 60_000) {
+      const ti = nearestIdxByTime(tpPts, hoverTimeMs);
+      ctx.beginPath();
+      ctx.arc(scale.xOfTime(Date.parse(tpPts[ti].ts)), yOf(tpVals[ti]), 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#0b0f14'; ctx.fill(); ctx.lineWidth = 2.5; ctx.strokeStyle = '#f59e0b'; ctx.stroke();
+    }
+  }
+}
+
+function drawMainChart(hoverArg = null) {
+  const canvas = document.getElementById('main-chart');
+  const { ctx, w, h } = setupCanvas(canvas);
+  ctx.clearRect(0, 0, w, h);
+
+  if (effectiveView() === 'compare' && hasComparison()) {
+    drawCompareMainChart(ctx, w, h, hoverArg);
+    return;
+  }
+
+  const detail = getDetailPayload() || stateData;
+  const pts = detail.curve || [];
+  if (!pts.length) return;
+
+  const pad = { l: 74, r: 18, t: 16, b: 30 };
+  const plotW = w - pad.l - pad.r;
+  const plotH = h - pad.t - pad.b;
+
+  const getVal = (p) => {
+    if (chartMode === 'carry') return p.carry_pnl_usd;
+    if (chartMode === 'equity') return p.equity_usd;
+    if (chartMode === 'pnl') return p.net_pnl_usd;
+    if (chartMode === 'ret') return p.return_pct;
+    return p.drawdown_pct;
+  };
+  const getOverlay = (p) => {
+    if (chartMode === 'equity') return p.cash_equity_usd;
+    if (chartMode === 'pnl') return p.carry_pnl_usd;
+    if (chartMode === 'ret') return p.carry_return_pct;
+    return null;
+  };
+  const baseline = chartMode === 'equity' ? detail.summary.initial_equity_usd : 0;
+
+  const vals = pts.map(getVal);
+  const overlays = pts.map(getOverlay).filter(v => v !== null);
+  let minV = Math.min(...vals, ...overlays, baseline);
+  let maxV = Math.max(...vals, ...overlays, baseline);
+  if (Math.abs(maxV - minV) < 1e-6) { minV -= 1; maxV += 1; }
+  const margin = (maxV - minV) * 0.14;
+  minV -= margin; maxV += margin;
+
+  const scale = makeTimeScale(pts, pad.l, plotW);
+  const { xOf } = scale;
+  const yOf = (v) => pad.t + ((maxV - v) / (maxV - minV)) * plotH;
+
+  drawTimeAxis(ctx, scale, pad, plotW, plotH, h);
+
+  ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.strokeStyle = '#18222e';
+  ctx.lineWidth = 1;
+  const ticks = 5;
+  for (let i = 0; i <= ticks; i++) {
+    const v = minV + (i / ticks) * (maxV - minV);
+    const y = yOf(v);
+    ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
+    ctx.fillStyle = '#7b8a9b';
+    ctx.textAlign = 'right';
+    const isMoney = (chartMode === 'equity' || chartMode === 'pnl' || chartMode === 'carry');
+    const lbl = isMoney ? fmtUsd(v, chartMode !== 'equity') : fmtPct(v, 2);
+    ctx.fillText(lbl, pad.l - 8, y + 4);
+  }
+
+  const baseY = yOf(baseline);
+  ctx.save();
+  ctx.setLineDash([4, 4]);
+  ctx.strokeStyle = '#33465d';
+  ctx.beginPath(); ctx.moveTo(pad.l, baseY); ctx.lineTo(w - pad.r, baseY); ctx.stroke();
+  ctx.restore();
+
+  const lastVal = vals[vals.length - 1];
+  const isPos = chartMode === 'dd' ? false : lastVal >= baseline;
+  const isTpOnly = detail.strategy_id === 'basis_tp';
+  const strokeCol = isPos ? (isTpOnly ? '#f59e0b' : '#22c55e') : '#f43f5e';
+  const fillGrad = ctx.createLinearGradient(0, pad.t, 0, pad.t + plotH);
+  fillGrad.addColorStop(0, isPos ? (isTpOnly ? 'rgba(245,158,11,0.26)' : 'rgba(34,197,94,0.28)') : 'rgba(244,63,94,0.26)');
+  fillGrad.addColorStop(1, 'rgba(8,12,17,0.0)');
+
+  ctx.beginPath();
+  ctx.moveTo(xOf(0), baseY);
+  pts.forEach((p, i) => ctx.lineTo(xOf(i), yOf(vals[i])));
+  ctx.lineTo(xOf(pts.length - 1), baseY);
+  ctx.closePath();
+  ctx.fillStyle = fillGrad;
+  ctx.fill();
+
+  ctx.beginPath();
+  pts.forEach((p, i) => (i === 0 ? ctx.moveTo(xOf(i), yOf(vals[i])) : ctx.lineTo(xOf(i), yOf(vals[i]))));
+  ctx.strokeStyle = strokeCol;
+  ctx.lineWidth = 2.2;
+  ctx.stroke();
+
+  if (overlays.length === pts.length) {
+    ctx.save();
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    pts.forEach((p, i) => (i === 0 ? ctx.moveTo(xOf(i), yOf(overlays[i])) : ctx.lineTo(xOf(i), yOf(overlays[i]))));
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2.0;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  if (pts.length <= 40) {
+    ctx.fillStyle = strokeCol;
+    pts.forEach((p, i) => {
+      ctx.beginPath(); ctx.arc(xOf(i), yOf(vals[i]), 3, 0, Math.PI * 2); ctx.fill();
+    });
+  }
+
+  if (hoverArg !== null && hoverArg >= 0 && hoverArg < pts.length) {
+    const hx = xOf(hoverArg), hy = yOf(vals[hoverArg]);
+    ctx.save();
+    ctx.setLineDash([3, 3]);
+    ctx.strokeStyle = '#64748b';
+    ctx.beginPath(); ctx.moveTo(hx, pad.t); ctx.lineTo(hx, pad.t + plotH); ctx.stroke();
+    ctx.restore();
+    ctx.beginPath(); ctx.arc(hx, hy, 5, 0, Math.PI * 2);
+    ctx.fillStyle = '#0b0f14'; ctx.fill();
+    ctx.lineWidth = 2.5; ctx.strokeStyle = strokeCol; ctx.stroke();
+  }
+}
+
+function drawAttribChart(hoverIdx = null) {
+  const canvas = document.getElementById('attrib-chart');
+  const { ctx, w, h } = setupCanvas(canvas);
+  const detail = getDetailPayload() || stateData;
+  const pts = detail.curve || [];
+  ctx.clearRect(0, 0, w, h);
+  if (!pts.length) return;
+
+  const pad = { l: 64, r: 16, t: 14, b: 28 };
+  const plotW = w - pad.l - pad.r;
+  const plotH = h - pad.t - pad.b;
+
+  const series = [
+    { key: 'funding_cum_usd', label: 'Funding', color: '#22c55e' },
+    { key: 'lending_cum_usd', label: 'Lending', color: '#38bdf8' },
+    { key: 'basis_cum_usd', label: 'Basis MTM', color: '#a78bfa' },
+    { key: 'fees_cum_usd', label: 'Fees', color: '#f43f5e' },
+  ];
+
+  let minV = 0, maxV = 0;
+  pts.forEach(p => series.forEach(s => {
+    minV = Math.min(minV, p[s.key]);
+    maxV = Math.max(maxV, p[s.key]);
+  }));
+  if (Math.abs(maxV - minV) < 1e-6) { minV -= 1; maxV += 1; }
+  const margin = (maxV - minV) * 0.14;
+  minV -= margin; maxV += margin;
+
+  const scale = makeTimeScale(pts, pad.l, plotW);
+  const { xOf } = scale;
+  const yOf = (v) => pad.t + ((maxV - v) / (maxV - minV)) * plotH;
+
+  drawTimeAxis(ctx, scale, pad, plotW, plotH, h);
+
+  ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.strokeStyle = '#18222e';
+  for (let i = 0; i <= 4; i++) {
+    const v = minV + (i / 4) * (maxV - minV);
+    const y = yOf(v);
+    ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
+    ctx.fillStyle = '#7b8a9b'; ctx.textAlign = 'right';
+    ctx.fillText(fmtUsd(v, true), pad.l - 8, y + 4);
+  }
+
+  ctx.save(); ctx.setLineDash([4, 4]); ctx.strokeStyle = '#33465d';
+  ctx.beginPath(); ctx.moveTo(pad.l, yOf(0)); ctx.lineTo(w - pad.r, yOf(0)); ctx.stroke();
+  ctx.restore();
+
+  series.forEach(s => {
+    ctx.beginPath();
+    pts.forEach((p, i) => (i === 0 ? ctx.moveTo(xOf(i), yOf(p[s.key])) : ctx.lineTo(xOf(i), yOf(p[s.key]))));
+    ctx.strokeStyle = s.color;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  });
+
+  if (hoverIdx !== null && hoverIdx >= 0 && hoverIdx < pts.length) {
+    const hx = xOf(hoverIdx);
+    ctx.save(); ctx.setLineDash([3, 3]); ctx.strokeStyle = '#64748b';
+    ctx.beginPath(); ctx.moveTo(hx, pad.t); ctx.lineTo(hx, pad.t + plotH); ctx.stroke();
+    ctx.restore();
+  }
+}
+
+// Main chart hover (supports both Compare A/B dual overlay and Single-Strategy mode)
+(() => {
+  const canvas = document.getElementById('main-chart');
+  const tip = document.getElementById('main-tip');
+  const padL = 74, padR = 18;
+  canvas.addEventListener('mousemove', (ev) => {
+    if (!stateData || !stateData.initialized) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = ev.clientX - rect.left;
+    const plotW = rect.width - padL - padR;
+    const frac = Math.max(0, Math.min(1, (x - padL) / Math.max(plotW, 1)));
+
+    if (effectiveView() === 'compare' && hasComparison()) {
+      const { basePts, tpPts } = getCompareSeriesPair();
+      const allTimes = [...basePts.map(p => Date.parse(p.ts)), ...tpPts.map(p => Date.parse(p.ts))];
+      if (!allTimes.length) return;
+      const tMin = Math.min(...allTimes), tMax = Math.max(...allTimes);
+      const targetMs = tMin + frac * (tMax - tMin);
+      const bPt = basePts.length ? basePts[nearestIdxByTime(basePts, targetMs)] : null;
+      const tpStarted = tpPts.length && targetMs >= Date.parse(tpPts[0].ts) - 60_000;
+      const tPt = tpStarted ? tpPts[nearestIdxByTime(tpPts, targetMs)] : null;
+      drawMainChart(targetMs);
+      const isMoney = (chartMode === 'equity' || chartMode === 'pnl' || chartMode === 'carry');
+      const fmtVal = (v) => isMoney ? fmtUsd(v, chartMode !== 'equity') : fmtPct(v, 3, chartMode !== 'dd');
+      const bv = bPt ? getCompareVal(bPt) : 0;
+      const tv = tPt ? getCompareVal(tPt) : null;
+      const dv = tv !== null ? (tv - bv) : null;
+      tip.innerHTML = `
+        <div class="t-time">${fmtTsShort(new Date(targetMs).toISOString())} UTC</div>
+        <div class="t-row"><span style="color:var(--green)">Baseline</span><b>${fmtVal(bv)}</b></div>
+        <div class="t-row"><span style="color:var(--amber)">L2 Basis TP</span><b>${tv !== null ? fmtVal(tv) : 'not started'}</b></div>
+        ${dv !== null ? `<div class="t-row"><span>Delta (TP−Base)</span><b class="${signClass(dv)}">${isMoney ? fmtUsd(dv, true) : fmtPct(dv, 3)}</b></div>` : ''}
+      `;
+    } else {
+      const detail = getDetailPayload() || stateData;
+      const pts = detail.curve || [];
+      if (!pts.length) return;
+      const scale = makeTimeScale(pts, padL, plotW);
+      const idx = pts.length > 1 ? nearestIdxByTime(pts, scale.tMin + frac * scale.span) : 0;
+      drawMainChart(idx);
+      const p = pts[idx];
+      tip.innerHTML = `
+        <div class="t-time">${fmtTsShort(p.ts)} UTC</div>
+        <div class="t-row"><span>Carry PnL</span><b class="${signClass(p.carry_pnl_usd)}">${fmtUsd(p.carry_pnl_usd, true)}</b></div>
+        <div class="t-row"><span>Cash Equity</span><b>${fmtUsd(p.cash_equity_usd)}</b></div>
+        <div class="t-row"><span>MTM PnL</span><b class="${signClass(p.net_pnl_usd)}">${fmtUsd(p.net_pnl_usd, true)}</b></div>
+        <div class="t-row"><span>Drawdown</span><b class="neg">${fmtPct(p.drawdown_pct, 2, false)}</b></div>
+        <div class="t-row"><span>Leverage</span><b>${p.gross_leverage.toFixed(2)}x (${p.num_positions}p)</b></div>
+      `;
+    }
+    tip.style.display = 'block';
+    const left = Math.min(rect.width - 220, Math.max(10, x + 14));
+    tip.style.left = left + 'px';
+    tip.style.top = '12px';
+  });
+  canvas.addEventListener('mouseleave', () => {
+    tip.style.display = 'none';
+    if (stateData && stateData.initialized) drawMainChart(null);
+  });
+})();
+
+// Attribution chart hover (reads active detail strategy)
+(() => {
+  const canvas = document.getElementById('attrib-chart');
+  const tip = document.getElementById('attrib-tip');
+  const padL = 64, padR = 16;
+  canvas.addEventListener('mousemove', (ev) => {
+    const detail = getDetailPayload();
+    if (!detail || !detail.curve || !detail.curve.length) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = ev.clientX - rect.left;
+    const plotW = rect.width - padL - padR;
+    const pts = detail.curve;
+    const scale = makeTimeScale(pts, padL, plotW);
+    const frac = Math.max(0, Math.min(1, (x - padL) / Math.max(plotW, 1)));
+    const idx = pts.length > 1 ? nearestIdxByTime(pts, scale.tMin + frac * scale.span) : 0;
+    drawAttribChart(idx);
+    const p = pts[idx];
+    tip.innerHTML = `
+      <div class="t-time">${fmtTsShort(p.ts)} UTC</div>
+      <div class="t-row"><span style="color:var(--green)">Funding</span><b>${fmtUsd(p.funding_cum_usd, true)}</b></div>
+      <div class="t-row"><span style="color:var(--cyan)">Lending</span><b>${fmtUsd(p.lending_cum_usd, true)}</b></div>
+      <div class="t-row"><span style="color:var(--violet)">Basis MTM</span><b>${fmtUsd(p.basis_cum_usd, true)}</b></div>
+      <div class="t-row"><span style="color:var(--red)">Fees</span><b>${fmtUsd(p.fees_cum_usd, true)}</b></div>
+    `;
+    tip.style.display = 'block';
+    const left = Math.min(rect.width - 210, Math.max(10, x + 14));
+    tip.style.left = left + 'px';
+    tip.style.top = '12px';
+  });
+  canvas.addEventListener('mouseleave', () => {
+    tip.style.display = 'none';
+    if (stateData && stateData.initialized) drawAttribChart(null);
+  });
+})();
+
+window.addEventListener('resize', () => {
+  if (stateData && stateData.initialized) { drawMainChart(); drawAttribChart(); }
+});
+
+fetchState(IS_STATIC);
+autoTimer = setInterval(() => fetchState(false), POLL_MS);
+</script>
+</body>
+</html>
